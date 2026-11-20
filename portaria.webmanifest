@@ -1,0 +1,28 @@
+{
+  "id": "portaria-controle-terceiros",
+  "name": "Portaria – Controle de Terceiros",
+  "short_name": "Portaria",
+  "description": "Controle de acesso de terceiros e visitantes, integrado ao Sistema SST.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#1B1D1B",
+  "theme_color": "#232622",
+  "categories": ["business", "productivity", "utilities"],
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
+  "icons": [
+    { "src": "icons/portaria-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/portaria-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/portaria-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Portaria", "url": "./#/portaria", "icons": [{ "src": "icons/portaria-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Terminal biométrico", "url": "./#/terminal", "icons": [{ "src": "icons/portaria-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Placa da CIPA", "url": "./#/placa", "icons": [{ "src": "icons/portaria-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Evacuação de emergência", "url": "./#/evacuacao", "icons": [{ "src": "icons/portaria-96.png", "sizes": "96x96", "type": "image/png" }] }
+  ]
+}

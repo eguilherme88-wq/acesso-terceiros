@@ -413,9 +413,21 @@ tr:last-child td{border-bottom:0}
 }
 @media (max-width:480px){ #telaCheia{display:none!important} }
 </style>
-<link rel="manifest" href="./manifest.webmanifest">
-<link rel="apple-touch-icon" href="./icons/icon-192.png">
-<style>#installApp[hidden],#installHelp[hidden]{display:none!important}#installHelp{position:fixed;inset:0;background:#0009;z-index:99999;display:grid;place-items:center;padding:20px}#installHelp section{background:var(--panel);color:var(--ink);padding:24px;border-radius:16px;max-width:420px}#installHelp p{margin:16px 0}</style>
+<!-- Arquivos de instalação com nomes exclusivos da Portaria: não se misturam com os de outros apps publicados no mesmo site. -->
+<link rel="manifest" href="./portaria.webmanifest">
+<link rel="apple-touch-icon" href="./icons/portaria-180.png">
+<meta name="application-name" content="Portaria">
+<style>#installApp[hidden],#installHelp[hidden]{display:none!important}
+#installHelp{position:fixed;inset:0;background:#0009;z-index:99999;display:grid;place-items:center;padding:20px}
+#installHelp section{background:var(--panel);color:var(--ink);padding:24px;border-radius:16px;max-width:480px;max-height:90vh;overflow:auto;border:1px solid var(--line)}
+#installHelp p{margin:12px 0}
+#installHelp ol{margin:12px 0;padding-left:22px}
+#installHelp li{margin:6px 0}
+#installHelp .inst-acts{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+#installHelp .inst-acts:empty{display:none}
+#installHelp .inst-nota{font-size:13px;color:var(--dim)}
+#installApp{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:1640px) and (min-width:761px){#installApp .inst-l{display:none}}</style>
 </head>
 <body>
 <header class="top">
@@ -427,7 +439,7 @@ tr:last-child td{border-bottom:0}
     <a href="#/placa" data-r="placa"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v5"/><path d="M8 21h8"/><path d="M10.5 7.5h3v1.5H15v3h-1.5v1.5h-3V12H9V9h1.5z"/></svg><span class="nl"><span class="nl-x">Placa CIPA</span><span class="nl-m">Placa</span></span></a>
   </nav>
   <div class="top-r">
-    <button type="button" id="installApp" class="btn sm" hidden>↓ Instalar app</button>
+    <button type="button" id="installApp" class="btn sm" hidden title="Instalar a Portaria neste aparelho" aria-label="Instalar a Portaria neste aparelho">↓ <span class="inst-l">Instalar app</span></button>
     <span id="conn" class="conn">Conectando ao SST…</span>
     <span id="clock" class="clock"></span>
     <button id="evacBtn" class="btn sm evac-btn" title="Evacuação de emergência" aria-label="Evacuação de emergência"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18v-5a5 5 0 0 1 10 0v5"/><path d="M5 21h14v-3H5z"/><path d="M12 3v2"/><path d="M4.5 6.5l1.4 1.4"/><path d="M19.5 6.5l-1.4 1.4"/></svg><span class="nl-x">Evacuação</span></button>
@@ -2509,27 +2521,89 @@ $("#tema").onclick = () => { const t = document.documentElement.dataset.theme ==
 navegar();
 </script>
 
-<div id="installHelp" hidden role="dialog" aria-modal="true" aria-labelledby="installTitle"><section><h2 id="installTitle">Instalar Portaria</h2><p id="installText"></p><button type="button" class="btn" id="installClose">Entendi</button></section></div>
+<div id="installHelp" hidden role="dialog" aria-modal="true" aria-labelledby="installTitle"><section><h2 id="installTitle">Instalar Portaria</h2><div id="installText"></div><div class="inst-acts" id="installActs"></div><button type="button" class="btn" id="installClose">Fechar</button></section></div>
 <script>
+/* ============================================================
+   INSTALAÇÃO — celular (Android/iPhone) e computador (Windows/Linux)
+   Tudo com nomes próprios da Portaria (portaria.webmanifest,
+   portaria-sw.js, icons/portaria-*, cache "portaria-terceiros-*"),
+   para não se misturar com outros apps publicados no mesmo site.
+   ============================================================ */
 (()=>{
-const button=document.getElementById('installApp'),help=document.getElementById('installHelp'),message=document.getElementById('installText');
+const NOME='Portaria – Controle de Terceiros';
+const el=id=>document.getElementById(id);
+const button=el('installApp'),help=el('installHelp'),texto=el('installText'),acts=el('installActs');
+const ua=navigator.userAgent;
 let pending=null,installed=false;
-const standalone=()=>installed||window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-const mobile=()=>/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const update=()=>{button.hidden=!mobile()||standalone()};
-const explain=text=>{message.textContent=text;help.hidden=false;document.getElementById('installClose').focus()};
-document.getElementById('installClose').onclick=()=>{help.hidden=true;button.focus()};
-help.addEventListener('keydown',e=>{if(e.key==='Escape'){help.hidden=true;button.focus()}});
+const standalone=()=>installed||['standalone','minimal-ui','window-controls-overlay'].some(m=>matchMedia('(display-mode: '+m+')').matches)||navigator.standalone===true;
+const ios=()=>/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const mobile=()=>/Android/i.test(ua)||ios();
+const sistema=()=>{const p=String(navigator.userAgentData?.platform||navigator.platform||'');
+  if(/CrOS|Chrome OS/i.test(ua+p))return'chromeos';if(/Win/i.test(p+ua))return'windows';if(/Mac/i.test(p))return'mac';if(/Linux|X11/i.test(p+ua))return'linux';return'outro'};
+const navegador=()=>/Edg\//.test(ua)?'edge':/OPR\/|Opera/.test(ua)?'opera':/Firefox\//.test(ua)?'firefox':/Chrome\/|Chromium\//.test(ua)?'chrome':/Safari\//.test(ua)?'safari':'outro';
+const endereco=()=>location.href.split('#')[0];
+const pasta=()=>new URL('./',location.href).href;
+
+const update=()=>{button.hidden=standalone()};
+const fechar=()=>{help.hidden=true;button.focus()};
+/* Mostra a ajuda: html é sempre texto fixo deste arquivo; botoes = [[rótulo, ação, classe]] */
+const explain=(html,botoes=[])=>{
+  texto.innerHTML=html;acts.innerHTML='';
+  botoes.forEach(([rot,fn,cls])=>{const b=document.createElement('button');b.type='button';b.className='btn sm '+(cls===undefined?'ghost':cls);b.textContent=rot;b.onclick=fn;acts.appendChild(b)});
+  help.hidden=false;el('installClose').focus()};
+el('installClose').onclick=fechar;
+help.addEventListener('keydown',e=>{if(e.key==='Escape')fechar()});
+help.addEventListener('click',e=>{if(e.target===help)fechar()});
+
+/* ---------- atalhos de reserva (quando o navegador não instala) ---------- */
+const baixar=(nome,conteudo,tipo)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([conteudo],{type:tipo}));a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+const aviso=t=>{const n=acts.querySelector('.inst-ok')||document.createElement('p');n.className='inst-nota inst-ok';n.style.flexBasis='100%';n.textContent=t;acts.appendChild(n)};
+const copiar=async()=>{try{await navigator.clipboard.writeText(endereco());aviso('Endereço copiado. Cole no Chrome ou no Edge.')}catch{aviso('Copie este endereço: '+endereco())}};
+/* Linux: arquivo .desktop com nome próprio. Abre em janela de app no Chrome, Chromium, Edge ou Brave; se não houver nenhum, no navegador padrão. */
+const atalhoLinux=()=>{
+  const u=endereco().replace(/["`$\\' ]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase()).replace(/%/g,'%%');
+  const nav=['google-chrome','google-chrome-stable','chromium','chromium-browser','microsoft-edge','microsoft-edge-stable','brave-browser'];
+  const exec='sh -c "'+nav.map(b=>b+' --app='+u+' 2>/dev/null').join(' || ')+' || xdg-open '+u+'"';
+  baixar('portaria-terceiros.desktop',['[Desktop Entry]','Version=1.0','Type=Application','Name='+NOME,'GenericName=Portaria','Comment=Controle de acesso de terceiros e visitantes','Exec='+exec,'Icon=applications-internet','Terminal=false','Categories=Office;Network;','StartupNotify=true',''].join('\n'),'application/x-desktop');
+  aviso('Atalho baixado. Mova para ~/.local/share/applications (aparece no menu) ou para a Área de Trabalho e, no botão direito, escolha Permitir execução.')};
+/* Windows: atalho .url com nome próprio, para a Área de Trabalho. */
+const atalhoWindows=()=>{
+  baixar('Portaria - Controle de Terceiros.url',['[InternetShortcut]','URL='+endereco(),'IconFile='+new URL('icons/portaria.ico',pasta()).href,'IconIndex=0',''].join('\r\n'),'application/internet-shortcut');
+  aviso('Atalho baixado. Mova para a Área de Trabalho. Ele abre a Portaria no navegador; para janela própria, instale pelo Edge ou Chrome.')};
+const abrirEdge=()=>{location.href='microsoft-edge:'+endereco()};
+
+/* ---------- instruções para computador ---------- */
+function ajudaPC(){
+  const so=sistema(),nv=navegador();
+  const onde=so==='windows'?'Depois de instalar, a Portaria aparece no <strong>menu Iniciar</strong>. Para fixar, clique com o botão direito no ícone da barra de tarefas e escolha <strong>Fixar na barra de tarefas</strong>.'
+    :so==='linux'?'Depois de instalar, a Portaria aparece no <strong>menu de aplicativos</strong> do Linux, em janela própria.'
+    :so==='chromeos'?'Depois de instalar, a Portaria aparece na <strong>gaveta de apps</strong>.':'Depois de instalar, a Portaria abre em janela própria.';
+  const jaTem='<p class="inst-nota">Se a opção não aparecer, a Portaria pode já estar instalada: procure por <strong>Portaria</strong> no menu do sistema, ou use <strong>Abrir no app</strong> na barra de endereço.</p>';
+  if(nv==='edge')return explain('<ol><li>Na barra de endereço, clique no ícone <strong>Aplicativo disponível</strong> (quadrados com +).</li><li>Ou abra o menu <strong>…</strong> › <strong>Aplicativos</strong> › <strong>Instalar este site como um aplicativo</strong>.</li><li>Confirme em <strong>Instalar</strong>.</li></ol><p>'+onde+'</p>'+jaTem);
+  if(nv==='chrome'||nv==='opera')return explain('<ol><li>Na barra de endereço, clique no ícone <strong>Instalar</strong> (monitor com seta).</li><li>Ou abra o menu <strong>⋮</strong> › <strong>Transmitir, salvar e compartilhar</strong> › <strong>Instalar página como app</strong>.</li><li>Confirme em <strong>Instalar</strong>.</li></ol><p>'+onde+'</p>'+jaTem);
+  if(nv==='firefox'&&so==='windows')return explain('<p>O Firefox não instala aplicativos da web. Abra a Portaria no <strong>Microsoft Edge</strong>, que já vem no Windows, ou no Chrome, e clique de novo em <strong>Instalar app</strong>.</p>',[['Abrir no Edge',abrirEdge,''],['Copiar endereço',copiar],['Baixar atalho para a Área de Trabalho',atalhoWindows]]);
+  if(nv==='firefox'&&so==='linux')return explain('<p>O Firefox não instala aplicativos da web. Abra a Portaria no <strong>Chrome</strong>, <strong>Chromium</strong> ou <strong>Edge</strong> e clique de novo em <strong>Instalar app</strong>.</p><p>Ou baixe o atalho: ele abre a Portaria em janela própria quando um desses navegadores estiver instalado, e no navegador padrão quando não estiver.</p>',[['Baixar atalho para Linux',atalhoLinux,''],['Copiar endereço',copiar]]);
+  if(nv==='safari'&&so==='mac')return explain('<p>No Safari, abra o menu <strong>Arquivo</strong> › <strong>Adicionar ao Dock</strong>.</p>');
+  const extra=so==='windows'?[['Abrir no Edge',abrirEdge,''],['Baixar atalho para a Área de Trabalho',atalhoWindows]]:so==='linux'?[['Baixar atalho para Linux',atalhoLinux,'']]:[];
+  explain('<p>Para instalar no computador, use o <strong>Chrome</strong> ou o <strong>Edge</strong> (Windows ou Linux) e clique em <strong>Instalar app</strong>.</p>',[...extra,['Copiar endereço',copiar]]);
+}
+
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pending=e;update()});
 window.addEventListener('appinstalled',()=>{installed=true;pending=null;help.hidden=true;update()});
-window.matchMedia('(display-mode: standalone)').addEventListener('change',update);
+matchMedia('(display-mode: standalone)').addEventListener?.('change',update);
 button.onclick=async()=>{
- if(pending){const prompt=pending;pending=null;try{await prompt.prompt();const result=await prompt.userChoice;if(result.outcome==='accepted'){installed=true;update()}}catch(e){explain('Abra o menu do navegador e escolha Instalar aplicativo ou Adicionar à tela inicial.')}return}
- if(!window.isSecureContext||location.protocol==='file:'){explain('Para instalar, abra o endereço HTTPS do sistema publicado. O arquivo aberto diretamente no celular não permite instalação.');return}
- if(/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){explain('No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Ative Abrir como App, se essa opção aparecer, e toque em Adicionar.');return}
- explain('No menu do navegador (⋮), escolha Instalar aplicativo ou Adicionar à tela inicial. Se a opção ainda não aparecer, recarregue a página após publicar todos os arquivos do pacote.');
+ if(pending){const prompt=pending;pending=null;try{await prompt.prompt();const result=await prompt.userChoice;if(result.outcome==='accepted'){installed=true;update()}}catch(e){mobile()?explain('<p>Abra o menu do navegador e escolha <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.</p>'):ajudaPC()}return}
+ if(!window.isSecureContext||location.protocol==='file:'){explain('<p>Para instalar, abra o endereço <strong>https://</strong> do sistema publicado (por exemplo, o GitHub Pages). O arquivo aberto direto do computador ou do celular não permite instalação.</p>');return}
+ if(ios()){explain('<p>No Safari, toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>. Ative <strong>Abrir como App</strong>, se essa opção aparecer, e toque em <strong>Adicionar</strong>.</p>');return}
+ if(mobile()){explain('<p>No menu do navegador (⋮), escolha <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>. Se a opção ainda não aparecer, recarregue a página após publicar todos os arquivos do pacote.</p>');return}
+ ajudaPC();
 };
-if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(console.warn);
+
+/* Janela já aberta: atalhos do app (Terminal, Placa, Evacuação) só trocam de tela, sem abrir outra janela. */
+if('launchQueue' in window)window.launchQueue.setConsumer(p=>{try{const h=p.targetURL&&new URL(p.targetURL).hash;if(h&&h!==location.hash)location.hash=h}catch{}});
+
+/* Service worker com nome e escopo próprios: só atua nesta pasta e só mexe no cache da Portaria. */
+if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:')navigator.serviceWorker.register('./portaria-sw.js',{scope:'./'}).catch(console.warn);
 update();
 })();
 </script>
