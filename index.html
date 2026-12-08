@@ -454,7 +454,8 @@ tr:last-child td{border-bottom:0}
 <div id="modal"></div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
+import "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, onSnapshot, runTransaction, deleteDoc, setDoc, collection, query, where, documentId, getDocs } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 
 /* ============================================================
@@ -476,7 +477,14 @@ const firebaseConfig = {
   messagingSenderId: "984922559634",
   appId: "1:984922559634:web:80785c20a4add0526d424b"
 };
-const db = getFirestore(initializeApp(firebaseConfig));
+// Mesmo app ("partner-sst") do login seguro do Sistema SST: as leituras e
+// gravações levam o usuário conectado. O módulo de login fica no Sistema SST
+// (mesmo endereço eguilherme88-wq.github.io) e é carregado sob demanda.
+const APP_SST = "partner-sst";
+const db = getFirestore(getApps().find(a => a.name === APP_SST) || initializeApp(firebaseConfig, APP_SST));
+const PA_URL = "/sistema-sst/partner-auth.js?v=1";
+let paPromise = null;
+const loginSeguro = () => (paPromise ||= import(PA_URL).then(m => m.default).then(async PA => ({ PA, ativo: await PA.loginSeguroAtivo() })));
 const COL = "sst_erp_state";
 const REF_SST = doc(db, COL, "main");
 const REF_CFG = doc(db, COL, "portaria_cfg");
@@ -1301,7 +1309,13 @@ function vSST(){
     <nav class="tabs" role="tablist">${[["trab","Trabalhadores"],["emp","Empresas"],["vig","Vigilantes"],["emerg","Emergência"],["regras","Regras de bloqueio"],["hist","Histórico"],["disp","Este dispositivo"]]
       .map(([k,t]) => `<button role="tab" data-t="${k}" aria-selected="${aba===k}">${t}</button>`).join("")}</nav>
     <div id="sstBody"></div>`;
-  $("#sair").onclick = () => { sessionStorage.removeItem("portaria_user"); vSST(); };
+  $("#sair").onclick = () => { sessionStorage.removeItem("portaria_user"); loginSeguro().then(({ PA }) => PA.sair()).catch(() => {}); vSST(); };
+  // Login seguro: a sessão do navegador só vale se a do Firebase ainda estiver ativa.
+  if (u.uid) loginSeguro().then(async ({ PA, ativo }) => {
+    if (!ativo) return;
+    const p = await PA.sessaoAtual();
+    if (!p || p.uid !== u.uid){ sessionStorage.removeItem("portaria_user"); if ($("#sstBody")) vSST(); toast("Sua sessão expirou. Entre novamente."); }
+  }).catch(() => {});
   $$(".tabs [data-t]").forEach(b => b.onclick = () => { aba = b.dataset.t; $$(".tabs [data-t]").forEach(x => x.setAttribute("aria-selected", x === b)); montarAba(); });
   montarAba();
 }
@@ -1311,8 +1325,22 @@ function vLogin(){
     <form id="lf"><label>Usuário<input type="text" name="u" autocomplete="username" required></label>
     <label>Senha<input type="password" name="p" autocomplete="current-password" required></label>
     <button class="btn">Entrar</button><p class="err" id="lerr"></p></form></section>`;
-  $("#lf").onsubmit = e => {
+  $("#lf").onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(e.target);
+    const btn = e.target.querySelector("button"), lerr = $("#lerr");
+    let seg = null;
+    try{ seg = await loginSeguro(); }catch(err){ console.warn("Login seguro indisponível:", err); paPromise = null; }
+    if (seg && seg.ativo){
+      btn.disabled = true; lerr.textContent = "";
+      try{
+        const p = await seg.PA.entrar(String(fd.get("u")), String(fd.get("p")));
+        if (p.role === "VotacaoCIPA"){ await seg.PA.sair(); throw new Error("Este usuário não tem acesso a esta área."); }
+        if (p.mustChangePassword){ await seg.PA.sair(); throw new Error("Troque sua senha provisória no Sistema SST antes de entrar aqui."); }
+        sessionStorage.setItem("portaria_user", JSON.stringify({ id: p.legacyId || p.uid, uid: p.uid, username: p.login, name: p.name, role: p.role }));
+        vSST();
+      }catch(err){ btn.disabled = false; lerr.textContent = seg.PA.mensagemErro(err); }
+      return;
+    }
     if (!S.sstOk){ $("#lerr").textContent = "O cadastro do SST ainda não carregou. Aguarde alguns segundos."; return; }
     const u = S.users.find(x => String(x.username).toLowerCase() === String(fd.get("u")).trim().toLowerCase() && x.pass === fd.get("p") && x.role !== "VotacaoCIPA");
     if (!u){ $("#lerr").textContent = "Usuário ou senha incorretos."; return; }
@@ -1596,7 +1624,13 @@ function baixarCsv(){
   a.download = `portaria_${$("#hd").value}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 /* ---------- limpeza do histórico (somente Administrador do SST) ---------- */
-function usuarioSst(){ const u = sessao(); return u && S.users.find(x => x.id === u.id); }
+// No login seguro o nível vem do perfil do servidor (guardado na sessão).
+function usuarioSst(){
+  const u = sessao(); if (!u) return null;
+  const x = S.users.find(y => y.id === u.id);
+  if (u.uid) return { ...(x || {}), ...u, role: u.role };
+  return x;
+}
 const ehAdministrador = () => usuarioSst()?.role === "Administrador";
 async function diasComRegistro(de, ate){
   const ini = "portaria_mov_" + (de || "0000"), fim = "portaria_mov_" + (ate || "9999") + "\uf8ff";
@@ -1635,7 +1669,10 @@ function modalLimpar(){
     $("#lok", ov).onclick = async () => {
       const err = $("#lerr", ov), u = usuarioSst();
       if (!u || u.role !== "Administrador"){ err.textContent = "Somente o Administrador pode limpar o histórico."; return; }
-      if ($("#lsenha", ov).value !== u.pass){ err.textContent = "Senha incorreta."; return; }
+      if (u.uid){
+        const { PA } = await loginSeguro();
+        if (!(await PA.confirmarSenha($("#lsenha", ov).value))){ err.textContent = "Senha incorreta."; return; }
+      } else if (!u.pass || $("#lsenha", ov).value !== u.pass){ err.textContent = "Senha incorreta."; return; }
       let de = null, ate = null, rotulo = "Todo o histórico";
       if (modo.value === "dia"){ de = ate = dia; rotulo = fmtData(dia); }
       if (modo.value === "periodo"){
